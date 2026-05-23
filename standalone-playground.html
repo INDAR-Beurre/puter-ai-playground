@@ -15,9 +15,6 @@
     <!-- Lucide Icons for premium visual glyphs -->
     <script src="https://unpkg.com/lucide@latest"></script>
     
-    <!-- Puter.js CDN v2 (MANDATORY) -->
-    <script src="https://js.puter.com/v2/"></script>
-    
     <!-- Embedded Stylesheet -->
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap');
@@ -1176,6 +1173,13 @@
                     <label for="system-prompt">System Prompt</label>
                     <textarea class="text-input" id="system-prompt" rows="3" placeholder="You are a helpful, premium AI assistant..."></textarea>
                 </div>
+                <div class="form-group">
+                    <label for="puter-token">Puter Auth Token (Optional)</label>
+                    <input type="password" class="text-input" id="puter-token" placeholder="Paste Puter token...">
+                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block;">
+                        Leave blank to use the server's `.env` configuration.
+                    </small>
+                </div>
                 <button class="btn-secondary" id="btn-clear-chat" style="width: 100%; margin-bottom: 0.5rem;">
                     <i data-lucide="trash-2"></i> Clear Conversation
                 </button>
@@ -1411,10 +1415,15 @@
             }
         ];
 
+        const API_BASE = window.location.origin.startsWith('file:') 
+            ? 'http://localhost:3080' 
+            : window.location.origin;
+
         let state = {
             activeTab: 'chat-panel',
             selectedModel: MODELS[0].id,
             systemPrompt: "You are a helpful AI assistant powered by Puter.js.",
+            puterToken: "",
             chatHistory: [],
             currentAttachmentUrl: null,
             generatedImages: []
@@ -1427,6 +1436,7 @@
             panels: document.querySelectorAll('.panel'),
             modelListContainer: document.getElementById('model-list-container'),
             systemPromptInput: document.getElementById('system-prompt'),
+            puterTokenInput: document.getElementById('puter-token'),
             btnClearChat: document.getElementById('btn-clear-chat'),
             btnExportChat: document.getElementById('btn-export-chat'),
             btnHowItWorks: document.getElementById('btn-how-it-works'),
@@ -1478,6 +1488,7 @@
             localStorage.setItem('puter_standalone_state', JSON.stringify({
                 selectedModel: state.selectedModel,
                 systemPrompt: state.systemPrompt,
+                puterToken: state.puterToken,
                 chatHistory: state.chatHistory,
                 generatedImages: state.generatedImages
             }));
@@ -1492,6 +1503,10 @@
                     if (parsed.systemPrompt) {
                         state.systemPrompt = parsed.systemPrompt;
                         elements.systemPromptInput.value = parsed.systemPrompt;
+                    }
+                    if (parsed.puterToken) {
+                        state.puterToken = parsed.puterToken;
+                        elements.puterTokenInput.value = parsed.puterToken;
                     }
                     if (parsed.chatHistory) state.chatHistory = parsed.chatHistory;
                     if (parsed.generatedImages) state.generatedImages = parsed.generatedImages;
@@ -1562,6 +1577,11 @@
             
             elements.systemPromptInput.addEventListener('input', (e) => {
                 state.systemPrompt = e.target.value;
+                saveState();
+            });
+            
+            elements.puterTokenInput.addEventListener('input', (e) => {
+                state.puterToken = e.target.value.trim();
                 saveState();
             });
             
@@ -1840,47 +1860,113 @@
             let assistantReasoning = '';
             
             try {
-                const options = { model: state.selectedModel, stream: true };
-                let promptWithSystem = textPrompt;
+                const apiMessages = [];
                 if (state.systemPrompt) {
-                    promptWithSystem = `System Instructions: ${state.systemPrompt}\n\nUser: ${textPrompt}`;
+                    apiMessages.push({ role: 'system', content: state.systemPrompt });
                 }
                 
+                state.chatHistory.slice(0, -1).forEach(msg => {
+                    if (msg.imageUrl) {
+                        apiMessages.push({
+                            role: msg.role,
+                            content: [
+                                { type: 'text', text: msg.text },
+                                { type: 'image_url', image_url: { url: msg.imageUrl } }
+                            ]
+                        });
+                    } else {
+                        apiMessages.push({ role: msg.role, content: msg.text });
+                    }
+                });
+                
+                if (imageToAnalyze) {
+                    apiMessages.push({
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: textPrompt },
+                            { type: 'image_url', image_url: { url: imageToAnalyze } }
+                        ]
+                    });
+                } else {
+                    apiMessages.push({ role: 'user', content: textPrompt });
+                }
+                
+                const headers = { 'Content-Type': 'application/json' };
+                if (state.puterToken) {
+                    headers['Authorization'] = `Bearer ${state.puterToken}`;
+                }
+                
+                const response = await fetch(`${API_BASE}/v1/chat/completions`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({
+                        model: state.selectedModel,
+                        messages: apiMessages,
+                        stream: true
+                    })
+                });
+                
                 loaderDiv.remove();
+                
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(errData.error?.message || `Server error: ${response.status}`);
+                }
+                
                 elements.chatMessagesContainer.appendChild(botMsgDiv);
                 const streamingBubble = document.getElementById('streaming-bubble');
                 let reasoningDiv = null;
                 let reasoningContent = null;
                 
-                let response;
-                if (imageToAnalyze) {
-                    response = await puter.ai.chat(promptWithSystem, imageToAnalyze, options);
-                } else {
-                    response = await puter.ai.chat(promptWithSystem, options);
-                }
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
                 
-                for await (const part of response) {
-                    if (part?.reasoning) {
-                        assistantReasoning += part.reasoning;
-                        if (!reasoningDiv) {
-                            reasoningDiv = document.createElement('div');
-                            reasoningDiv.className = 'reasoning-container';
-                            reasoningDiv.innerHTML = `
-                                <details open>
-                                    <summary class="reasoning-header">
-                                        <i data-lucide="brain" style="width:12px;height:12px;"></i> Thinking Process
-                                    </summary>
-                                    <div class="reasoning-content" id="streaming-reasoning"></div>
-                                </details>
-                            `;
-                            botMsgDiv.querySelector('.msg-content-wrapper').appendChild(reasoningDiv);
-                            reasoningContent = document.getElementById('streaming-reasoning');
-                            if (window.lucide) window.lucide.createIcons();
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    
+                    for (const line of lines) {
+                        const cleaned = line.trim();
+                        if (!cleaned || !cleaned.startsWith('data: ')) continue;
+                        const dataStr = cleaned.slice(6);
+                        if (dataStr === '[DONE]') continue;
+                        
+                        try {
+                            const parsed = JSON.parse(dataStr);
+                            const delta = parsed.choices?.[0]?.delta;
+                            if (delta) {
+                                if (delta.reasoning_content) {
+                                    assistantReasoning += delta.reasoning_content;
+                                    if (!reasoningDiv) {
+                                        reasoningDiv = document.createElement('div');
+                                        reasoningDiv.className = 'reasoning-container';
+                                        reasoningDiv.innerHTML = `
+                                            <details open>
+                                                <summary class="reasoning-header">
+                                                    <i data-lucide="brain" style="width:12px;height:12px;"></i> Thinking Process
+                                                </summary>
+                                                <div class="reasoning-content" id="streaming-reasoning"></div>
+                                            </details>
+                                        `;
+                                        botMsgDiv.querySelector('.msg-content-wrapper').appendChild(reasoningDiv);
+                                        reasoningContent = document.getElementById('streaming-reasoning');
+                                        if (window.lucide) window.lucide.createIcons();
+                                    }
+                                    reasoningContent.textContent = assistantReasoning;
+                                }
+                                if (delta.content) {
+                                    assistantText += delta.content;
+                                    streamingBubble.innerHTML = parseMarkdown(assistantText);
+                                }
+                            }
+                        } catch (e) {
+                            console.error(e);
                         }
-                        reasoningContent.textContent = assistantReasoning;
-                    } else if (part?.text) {
-                        assistantText += part.text;
-                        streamingBubble.innerHTML = parseMarkdown(assistantText);
                     }
                     elements.chatMessagesContainer.scrollTop = elements.chatMessagesContainer.scrollHeight;
                 }
@@ -1905,7 +1991,7 @@
                     <div class="msg-avatar" style="background:#fecaca; color:#ef4444;">!</div>
                     <div class="msg-content-wrapper">
                         <div class="msg-bubble" style="color:#ef4444; border-color:#fca5a5; background:rgba(239,68,68,0.05);">
-                            <strong>Error connecting to Puter.js:</strong> ${err.message || 'Error occurred.'}
+                            <strong>Error connecting to server API:</strong> ${err.message || 'Error occurred.'}
                         </div>
                     </div>
                 `;
@@ -1926,8 +2012,30 @@
             elements.imgLoader.style.display = 'flex';
             
             try {
-                const imageElement = await puter.ai.txt2img(prompt, { model: "qwen/qwen-image-2.0" });
-                const src = imageElement.src;
+                const headers = { 'Content-Type': 'application/json' };
+                if (state.puterToken) {
+                    headers['Authorization'] = `Bearer ${state.puterToken}`;
+                }
+                
+                const response = await fetch(`${API_BASE}/v1/images/generations`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        model: "qwen/qwen-image-2.0",
+                        response_format: "url"
+                    })
+                });
+                
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(errData.error?.message || `Server returned ${response.status}`);
+                }
+                
+                const resData = await response.json();
+                const src = resData.data?.[0]?.url;
+                
+                if (!src) throw new Error("No image output returned.");
                 
                 elements.imgResult.src = src;
                 elements.imgLoader.style.display = 'none';

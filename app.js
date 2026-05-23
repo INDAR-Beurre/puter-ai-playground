@@ -12,7 +12,7 @@ const MODELS = [
     },
     {
         id: "qwen/qwen3.6-flash",
-        name: "Qwen 3.6 Flash",
+        name: "qwen/qwen3.6-flash",
         badge: "Fast & Light",
         desc: "High speed, low latency model. Great for simple tasks and quick replies.",
         type: "chat",
@@ -37,11 +37,17 @@ const MODELS = [
     }
 ];
 
+// Determine Backend Host Address
+const API_BASE = window.location.origin.startsWith('file:') 
+    ? 'http://localhost:3080' 
+    : window.location.origin;
+
 // App State
 let state = {
     activeTab: 'chat-panel', // 'chat-panel' or 'image-gen-panel'
     selectedModel: MODELS[0].id,
     systemPrompt: "You are a helpful AI assistant powered by Puter.js.",
+    puterToken: "",
     chatHistory: [],
     currentAttachmentUrl: null,
     generatedImages: []
@@ -55,6 +61,7 @@ const elements = {
     panels: document.querySelectorAll('.panel'),
     modelListContainer: document.getElementById('model-list-container'),
     systemPromptInput: document.getElementById('system-prompt'),
+    puterTokenInput: document.getElementById('puter-token'),
     btnClearChat: document.getElementById('btn-clear-chat'),
     btnExportChat: document.getElementById('btn-export-chat'),
     btnHowItWorks: document.getElementById('btn-how-it-works'),
@@ -98,11 +105,9 @@ function init() {
     renderChatHistory();
     renderGallery();
     
-    // Detect mobile viewport to configure sidebar toggle
     handleResize();
     window.addEventListener('resize', handleResize);
     
-    // Setup Lucide icons
     if (window.lucide) {
         window.lucide.createIcons();
     }
@@ -113,6 +118,7 @@ function saveState() {
     localStorage.setItem('puter_sandbox_state', JSON.stringify({
         selectedModel: state.selectedModel,
         systemPrompt: state.systemPrompt,
+        puterToken: state.puterToken,
         chatHistory: state.chatHistory,
         generatedImages: state.generatedImages
     }));
@@ -127,6 +133,10 @@ function loadSavedState() {
             if (parsed.systemPrompt) {
                 state.systemPrompt = parsed.systemPrompt;
                 elements.systemPromptInput.value = parsed.systemPrompt;
+            }
+            if (parsed.puterToken) {
+                state.puterToken = parsed.puterToken;
+                elements.puterTokenInput.value = parsed.puterToken;
             }
             if (parsed.chatHistory) state.chatHistory = parsed.chatHistory;
             if (parsed.generatedImages) state.generatedImages = parsed.generatedImages;
@@ -158,15 +168,12 @@ function renderModelSelector() {
             option.classList.add('active');
             state.selectedModel = model.id;
             saveState();
-            
-            // Adjust input visual features (e.g. enable/disable attach image based on model support)
             toggleAttachmentSupport(model.multimodal);
         });
         
         elements.modelListContainer.appendChild(option);
     });
     
-    // Init state visual checks
     const activeModel = MODELS.find(m => m.id === state.selectedModel) || MODELS[0];
     toggleAttachmentSupport(activeModel.multimodal);
 }
@@ -180,9 +187,8 @@ function toggleAttachmentSupport(isMultimodal) {
     }
 }
 
-// Setup all DOM event listeners
+// Setup Event Listeners
 function setupEventListeners() {
-    // Navigation Tabs
     elements.navTabs.forEach(tab => {
         tab.addEventListener('click', () => {
             elements.navTabs.forEach(t => t.classList.remove('active'));
@@ -199,7 +205,6 @@ function setupEventListeners() {
                 }
             });
             
-            // Show or hide sidebar config depending on mode
             const chatSettings = document.getElementById('chat-settings-section');
             if (target === 'chat-panel') {
                 chatSettings.style.display = 'block';
@@ -209,14 +214,17 @@ function setupEventListeners() {
         });
     });
     
-    // Sidebar responsive toggle
     elements.mobileToggle.addEventListener('click', () => {
         elements.sidebar.classList.toggle('open');
     });
     
-    // Settings adjustments
     elements.systemPromptInput.addEventListener('input', (e) => {
         state.systemPrompt = e.target.value;
+        saveState();
+    });
+    
+    elements.puterTokenInput.addEventListener('input', (e) => {
+        state.puterToken = e.target.value.trim();
         saveState();
     });
     
@@ -257,7 +265,6 @@ function setupEventListeners() {
         document.body.removeChild(a);
     });
     
-    // Dialog Triggers
     elements.btnHowItWorks.addEventListener('click', () => {
         elements.dialogHow.showModal();
     });
@@ -286,13 +293,11 @@ function setupEventListeners() {
         clearAttachment();
     });
     
-    // Textarea height auto-adjust & Send button enablement
     elements.chatInputTextarea.addEventListener('input', () => {
         adjustChatTextareaHeight();
         toggleSendButtonState();
     });
     
-    // Send message triggers
     elements.chatInputTextarea.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
@@ -304,7 +309,6 @@ function setupEventListeners() {
         sendMessage();
     });
     
-    // Welcome tips prompt clicks
     document.querySelectorAll('.welcome-tip').forEach(tip => {
         tip.addEventListener('click', () => {
             const prompt = tip.getAttribute('data-prompt');
@@ -315,7 +319,6 @@ function setupEventListeners() {
         });
     });
     
-    // Image Generation handlers
     elements.imagePrompt.addEventListener('input', () => {
         elements.btnGenerateImage.disabled = !elements.imagePrompt.value.trim();
     });
@@ -328,7 +331,6 @@ function setupEventListeners() {
             const suffix = btn.getAttribute('data-suffix');
             let baseVal = elements.imagePrompt.value;
             
-            // Clean up any previously attached presets
             elements.presetBtns.forEach(b => {
                 const s = b.getAttribute('data-suffix');
                 if (baseVal.endsWith(s)) {
@@ -351,7 +353,6 @@ function setupEventListeners() {
     
     elements.btnFullscreenImg.addEventListener('click', () => {
         if (elements.imgResult.src) {
-            // Open in new tab or request fullscreen
             const win = window.open();
             win.document.write(`<img src="${elements.imgResult.src}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
         }
@@ -390,30 +391,21 @@ function parseMarkdown(text) {
     if (!text) return "";
     let html = text;
     
-    // Replace HTML entities to prevent XSS
     html = html.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     
-    // Code blocks: ```language ... ```
     const codeBlockRegex = /```(\w*)\n([\s\S]*?)```/g;
     html = html.replace(codeBlockRegex, (match, lang, code) => {
         return `<pre><code class="language-${lang}">${code.trim()}</code></pre>`;
     });
     
-    // Inline code: `code`
     html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-    
-    // Bold: **text**
     html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    
-    // Italic: *text*
     html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
     
-    // Headers
     html = html.replace(/^### (.*?)$/gm, '<h3>$1</h3>');
     html = html.replace(/^## (.*?)$/gm, '<h2>$1</h2>');
     html = html.replace(/^# (.*?)$/gm, '<h1>$1</h1>');
     
-    // Bullet lists: - item
     let lines = html.split('\n');
     let inList = false;
     for (let i = 0; i < lines.length; i++) {
@@ -437,10 +429,7 @@ function parseMarkdown(text) {
     }
     html = lines.join('\n');
     
-    // Line breaks
     html = html.replace(/\n/g, '<br>');
-    
-    // Clean up br tags injected in code/list tags
     html = html.replace(/<\/li><br>/g, '</li>');
     html = html.replace(/<ul><br>/g, '<ul>');
     html = html.replace(/<\/ul><br>/g, '</ul>');
@@ -452,7 +441,6 @@ function parseMarkdown(text) {
 
 // Render historical chat messages
 function renderChatHistory() {
-    // If empty history, show welcome box
     if (state.chatHistory.length === 0) {
         elements.chatMessagesContainer.innerHTML = `
             <div class="welcome-box">
@@ -477,7 +465,6 @@ function renderChatHistory() {
                 </div>
             </div>
         `;
-        // Setup welcome tips listener again
         document.querySelectorAll('.welcome-tip').forEach(tip => {
             tip.addEventListener('click', () => {
                 const prompt = tip.getAttribute('data-prompt');
@@ -497,11 +484,10 @@ function renderChatHistory() {
         appendMessageToDom(msg);
     });
     
-    // Auto Scroll to bottom
     elements.chatMessagesContainer.scrollTop = elements.chatMessagesContainer.scrollHeight;
 }
 
-// Append a message object to DOM
+// Append message block to DOM
 function appendMessageToDom(msg) {
     const isUser = msg.role === 'user';
     const msgDiv = document.createElement('div');
@@ -544,24 +530,20 @@ function appendMessageToDom(msg) {
     if (window.lucide) window.lucide.createIcons();
 }
 
-// Send Message using Puter.js
+// Send Message (POSTs to our local server /v1/chat/completions to avoid popups)
 async function sendMessage() {
     const textPrompt = elements.chatInputTextarea.value.trim();
     if (!textPrompt) return;
     
-    // Elements state
     elements.chatInputTextarea.value = '';
     adjustChatTextareaHeight();
     elements.btnSendMessage.disabled = true;
-    
-    // Close sidebar on mobile
     elements.sidebar.classList.remove('open');
     
-    // Remove welcome box if showing
     const welcome = elements.chatMessagesContainer.querySelector('.welcome-box');
     if (welcome) welcome.remove();
     
-    // Log user message
+    // Log user message locally
     const userMsg = {
         role: 'user',
         text: textPrompt,
@@ -577,7 +559,7 @@ async function sendMessage() {
     const imageToAnalyze = state.currentAttachmentUrl;
     clearAttachment();
     
-    // Build temporary Bot message wrapper
+    // Setup Bot message bubble
     const botMsgDiv = document.createElement('div');
     botMsgDiv.className = 'message bot';
     botMsgDiv.innerHTML = `
@@ -588,7 +570,6 @@ async function sendMessage() {
         </div>
     `;
     
-    // Put typing indicator in container
     const loaderDiv = document.createElement('div');
     loaderDiv.className = 'typing-indicator';
     loaderDiv.id = 'chat-typing-loader';
@@ -604,71 +585,126 @@ async function sendMessage() {
     let assistantReasoning = '';
     
     try {
-        const modelObj = MODELS.find(m => m.id === state.selectedModel);
-        
-        let response;
-        const options = { 
-            model: state.selectedModel,
-            stream: true
-        };
-        
-        // Form system instruction prefix if set
-        let promptWithSystem = textPrompt;
+        // Map messages history to OpenAI-compatible format
+        const apiMessages = [];
         if (state.systemPrompt) {
-            promptWithSystem = `System Instructions: ${state.systemPrompt}\n\nUser: ${textPrompt}`;
+            apiMessages.push({ role: 'system', content: state.systemPrompt });
         }
         
-        // Remove typing loader and append message div
+        // Include previous messages
+        state.chatHistory.slice(0, -1).forEach(msg => {
+            if (msg.imageUrl) {
+                apiMessages.push({
+                    role: msg.role,
+                    content: [
+                        { type: 'text', text: msg.text },
+                        { type: 'image_url', image_url: { url: msg.imageUrl } }
+                    ]
+                });
+            } else {
+                apiMessages.push({ role: msg.role, content: msg.text });
+            }
+        });
+        
+        // Include active user message
+        if (imageToAnalyze) {
+            apiMessages.push({
+                role: 'user',
+                content: [
+                    { type: 'text', text: textPrompt },
+                    { type: 'image_url', image_url: { url: imageToAnalyze } }
+                ]
+            });
+        } else {
+            apiMessages.push({ role: 'user', content: textPrompt });
+        }
+        
+        const headers = {
+            'Content-Type': 'application/json'
+        };
+        if (state.puterToken) {
+            headers['Authorization'] = `Bearer ${state.puterToken}`;
+        }
+        
+        // Call local server
+        const response = await fetch(`${API_BASE}/v1/chat/completions`, {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({
+                model: state.selectedModel,
+                messages: apiMessages,
+                stream: true
+            })
+        });
+        
         loaderDiv.remove();
+        
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Server returned ${response.status}`);
+        }
+        
         elements.chatMessagesContainer.appendChild(botMsgDiv);
         const streamingBubble = document.getElementById('streaming-bubble');
         let reasoningDiv = null;
-        let reasoningDetails = null;
         let reasoningContent = null;
         
-        if (imageToAnalyze) {
-            // Multimodal request with image URL
-            response = await puter.ai.chat(promptWithSystem, imageToAnalyze, options);
-        } else {
-            // Regular chat request
-            response = await puter.ai.chat(promptWithSystem, options);
-        }
+        // Parse SSE stream
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
         
-        // Stream reading loop
-        for await (const part of response) {
-            if (part?.reasoning) {
-                // Qwen 3.7 Max returns thinking processes in part.reasoning
-                assistantReasoning += part.reasoning;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            
+            for (const line of lines) {
+                const cleaned = line.trim();
+                if (!cleaned || !cleaned.startsWith('data: ')) continue;
+                const dataStr = cleaned.slice(6);
+                if (dataStr === '[DONE]') continue;
                 
-                // Add reasoning elements dynamically if they don't exist
-                if (!reasoningDiv) {
-                    reasoningDiv = document.createElement('div');
-                    reasoningDiv.className = 'reasoning-container';
-                    reasoningDiv.innerHTML = `
-                        <details open>
-                            <summary class="reasoning-header">
-                                <i data-lucide="brain" style="width:12px;height:12px;"></i> Thinking Process
-                            </summary>
-                            <div class="reasoning-content" id="streaming-reasoning"></div>
-                        </details>
-                    `;
-                    botMsgDiv.querySelector('.msg-content-wrapper').appendChild(reasoningDiv);
-                    reasoningContent = document.getElementById('streaming-reasoning');
-                    if (window.lucide) window.lucide.createIcons();
+                try {
+                    const parsed = JSON.parse(dataStr);
+                    const delta = parsed.choices?.[0]?.delta;
+                    if (delta) {
+                        if (delta.reasoning_content) {
+                            assistantReasoning += delta.reasoning_content;
+                            if (!reasoningDiv) {
+                                reasoningDiv = document.createElement('div');
+                                reasoningDiv.className = 'reasoning-container';
+                                reasoningDiv.innerHTML = `
+                                    <details open>
+                                        <summary class="reasoning-header">
+                                            <i data-lucide="brain" style="width:12px;height:12px;"></i> Thinking Process
+                                        </summary>
+                                        <div class="reasoning-content" id="streaming-reasoning"></div>
+                                    </details>
+                                `;
+                                botMsgDiv.querySelector('.msg-content-wrapper').appendChild(reasoningDiv);
+                                reasoningContent = document.getElementById('streaming-reasoning');
+                                if (window.lucide) window.lucide.createIcons();
+                            }
+                            reasoningContent.textContent = assistantReasoning;
+                        }
+                        if (delta.content) {
+                            assistantText += delta.content;
+                            streamingBubble.innerHTML = parseMarkdown(assistantText);
+                        }
+                    }
+                } catch (e) {
+                    console.error("Failed to parse chunk", e);
                 }
-                reasoningContent.textContent = assistantReasoning;
-            } else if (part?.text) {
-                // Main reply stream
-                assistantText += part.text;
-                streamingBubble.innerHTML = parseMarkdown(assistantText);
             }
             elements.chatMessagesContainer.scrollTop = elements.chatMessagesContainer.scrollHeight;
         }
         
-        // Finalize bot response details
-        streamingBubble.id = ''; // remove temp streaming ID
+        streamingBubble.id = '';
         
-        // Save to state history
         const botMsg = {
             role: 'bot',
             text: assistantText || "(No response returned)",
@@ -680,7 +716,7 @@ async function sendMessage() {
         saveState();
         
     } catch (err) {
-        console.error("AI Request Failure", err);
+        console.error("AI Fetch Failure", err);
         loaderDiv.remove();
         
         const errorDiv = document.createElement('div');
@@ -689,7 +725,7 @@ async function sendMessage() {
             <div class="msg-avatar" style="background:#fecaca; color:#ef4444; border-color:#fca5a5;">!</div>
             <div class="msg-content-wrapper">
                 <div class="msg-bubble" style="color:#ef4444; border-color:#fca5a5; background:rgba(239,68,68,0.05);">
-                    <strong>Error connecting to Puter.js:</strong> ${err.message || 'Make sure you are online and have properly allowed third-party frames.'}
+                    <strong>Error connecting to server API:</strong> ${err.message || 'Make sure your backend server is running.'}
                 </div>
                 <span class="msg-time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
@@ -701,31 +737,50 @@ async function sendMessage() {
     }
 }
 
-// Generate Image using Puter.js
+// Generate Image (POSTs to our local server /v1/images/generations to avoid popups)
 async function generateImage() {
     const prompt = elements.imagePrompt.value.trim();
     if (!prompt) return;
     
-    // Update states
     elements.btnGenerateImage.disabled = true;
     elements.imgPlaceholder.style.display = 'none';
     elements.imgResultWrapper.style.display = 'none';
     elements.imgLoader.style.display = 'flex';
     
     try {
-        const imageElement = await puter.ai.txt2img(prompt, { 
-            model: "qwen/qwen-image-2.0" 
+        const headers = {
+            'Content-Type': 'application/json'
+        };
+        if (state.puterToken) {
+            headers['Authorization'] = `Bearer ${state.puterToken}`;
+        }
+        
+        const response = await fetch(`${API_BASE}/v1/images/generations`, {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({
+                prompt: prompt,
+                model: "qwen/qwen-image-2.0",
+                response_format: "url"
+            })
         });
         
-        // imageElement is a native HTMLImageElement
-        const src = imageElement.src;
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Server returned ${response.status}`);
+        }
         
-        // Setup display
+        const resData = await response.json();
+        const src = resData.data?.[0]?.url;
+        
+        if (!src) {
+            throw new Error("No image output returned from API server.");
+        }
+        
         elements.imgResult.src = src;
         elements.imgLoader.style.display = 'none';
         elements.imgResultWrapper.style.display = 'flex';
         
-        // Store image in history (keep last 4)
         state.generatedImages.unshift({
             prompt: prompt,
             src: src,
@@ -739,7 +794,7 @@ async function generateImage() {
         renderGallery();
         
     } catch (err) {
-        console.error("Image generation failed", err);
+        console.error("Image generation failure", err);
         elements.imgLoader.style.display = 'none';
         elements.imgPlaceholder.style.display = 'flex';
         elements.imgPlaceholder.querySelector('h3').textContent = "Generation Failed";
@@ -749,12 +804,11 @@ async function generateImage() {
     }
 }
 
-// Render recent generated images gallery
+// Render gallery
 function renderGallery() {
     elements.galleryGridContainer.innerHTML = '';
     
     if (state.generatedImages.length === 0) {
-        // Show placeholders
         for (let i = 0; i < 4; i++) {
             const item = document.createElement('div');
             item.className = 'gallery-item';
@@ -778,14 +832,12 @@ function renderGallery() {
             elements.imgResultWrapper.style.display = 'flex';
             elements.btnGenerateImage.disabled = false;
             
-            // Highlight active preset if matches
             elements.presetBtns.forEach(btn => btn.classList.remove('active'));
         });
         
         elements.galleryGridContainer.appendChild(item);
     });
     
-    // Fill remaining slots
     const remaining = 4 - state.generatedImages.length;
     for (let i = 0; i < remaining; i++) {
         const item = document.createElement('div');
@@ -797,7 +849,6 @@ function renderGallery() {
     if (window.lucide) window.lucide.createIcons();
 }
 
-// Helper to trigger direct browser resource download
 function downloadResource(url, filename) {
     const a = document.createElement('a');
     a.href = url;
@@ -807,5 +858,4 @@ function downloadResource(url, filename) {
     document.body.removeChild(a);
 }
 
-// Bootstrapping the app
 document.addEventListener('DOMContentLoaded', init);

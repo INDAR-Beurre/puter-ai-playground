@@ -72,6 +72,13 @@
                     <label for="system-prompt">System Prompt</label>
                     <textarea class="text-input" id="system-prompt" rows="3" placeholder="You are a helpful, premium AI assistant..."></textarea>
                 </div>
+                <div class="form-group">
+                    <label for="puter-token">Puter Auth Token (Optional)</label>
+                    <input type="password" class="text-input" id="puter-token" placeholder="Paste Puter token...">
+                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block;">
+                        Leave blank to use the server's `.env` configuration.
+                    </small>
+                </div>
                 <button class="btn-secondary" id="btn-clear-chat" style="width: 100%; margin-bottom: 0.5rem;">
                     <i data-lucide="trash-2"></i> Clear Conversation
                 </button>
