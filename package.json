@@ -1,0 +1,22 @@
+{
+  "name": "puter-ai-playground",
+  "version": "1.0.0",
+  "description": "Premium client-side playground for Puter.js AI models",
+  "main": "index.html",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  },
+  "dependencies": {
+    "@heyputer/puter.js": "^2.4.2",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1"
+  }
+}

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    
+    <!-- SEO Best Practices -->
+    <title>Puter.js AI Playground - Free Access to Qwen Models</title>
+    <meta name="description" content="A premium, serverless playground interface to interact with the full suite of Qwen AI models (conversational, reasoning, coding, and image generation) completely free using Puter.js.">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Lucide Icons for premium visual glyphs -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Puter.js CDN v2 (MANDATORY) -->
+    <script src="https://js.puter.com/v2/"></script>
+</head>
+<body>
+
+    <!-- Header Navigation -->
+    <header>
+        <div class="logo-container">
+            <button id="mobile-toggle" class="btn-icon" style="display: none;" aria-label="Toggle Sidebar">
+                <i data-lucide="menu"></i>
+            </button>
+            <div class="logo-icon">P</div>
+            <h1 class="logo-text">Puter AI Sandbox</h1>
+            <span class="badge">CDN v2</span>
+        </div>
+        
+        <nav class="nav-tabs">
+            <button class="nav-tab active" data-target="chat-panel" id="tab-chat">
+                <i data-lucide="message-square"></i> Chat Sandbox
+            </button>
+            <button class="nav-tab" data-target="image-gen-panel" id="tab-image-gen">
+                <i data-lucide="image"></i> Image Generator
+            </button>
+        </nav>
+        
+        <div>
+            <button class="btn-secondary" id="btn-how-it-works">
+                <i data-lucide="help-circle"></i> How it works
+            </button>
+        </div>
+    </header>
+
+    <!-- Core App Container -->
+    <div class="app-container">
+        
+        <!-- Sidebar Panel -->
+        <aside id="sidebar">
+            <div class="sidebar-section">
+                <div class="sidebar-title">
+                    <i data-lucide="cpu"></i> Active Model
+                </div>
+                <div class="model-list" id="model-list-container">
+                    <!-- Loaded dynamically via app.js -->
+                </div>
+            </div>
+            
+            <div class="sidebar-section" id="chat-settings-section">
+                <div class="sidebar-title">
+                    <i data-lucide="settings"></i> Sandbox Settings
+                </div>
+                <div class="form-group">
+                    <label for="system-prompt">System Prompt</label>
+                    <textarea class="text-input" id="system-prompt" rows="3" placeholder="You are a helpful, premium AI assistant..."></textarea>
+                </div>
+                <button class="btn-secondary" id="btn-clear-chat" style="width: 100%; margin-bottom: 0.5rem;">
+                    <i data-lucide="trash-2"></i> Clear Conversation
+                </button>
+                <button class="btn-secondary" id="btn-export-chat" style="width: 100%;">
+                    <i data-lucide="download"></i> Export Transcript
+                </button>
+            </div>
+            
+            <div class="sidebar-section info-card">
+                <p><strong>Zero Config, Zero Cost.</strong> This app runs entirely in your browser. Usage is enabled by Puter's <em>User-Pays</em> protocol.</p>
+                <p>AI processing is handled client-side without developer API keys.</p>
+                <p><a href="https://puter.com" target="_blank" rel="noopener noreferrer">Learn more about Puter &rarr;</a></p>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main>
+            
+            <!-- Chat Panel -->
+            <div class="panel active" id="chat-panel">
+                <div class="chat-messages" id="chat-messages-container">
+                    <div class="welcome-box">
+                        <div class="welcome-icon">
+                            <i data-lucide="sparkles"></i>
+                        </div>
+                        <h2>Welcome to Puter Sandbox</h2>
+                        <p>Interact with advanced Qwen LLMs directly in your browser. Choose a model from the sidebar and start chatting!</p>
+                        <div class="welcome-tips">
+                            <div class="welcome-tip" data-prompt="Explain quantum computing in a simple, easy to understand way.">
+                                <strong>💡 Quantum Computing</strong><br>Explain in simple terms
+                            </div>
+                            <div class="welcome-tip" data-prompt="Write a JavaScript function to search a sorted list using binary search.">
+                                <strong>💻 Coding Assistant</strong><br>Write binary search in JS
+                            </div>
+                            <div class="welcome-tip" data-prompt="Explain relativity and quantum mechanics in one combined theory.">
+                                <strong>🧠 Complex Reasoning</strong><br>Relativity & Quantum Theory
+                            </div>
+                            <div class="welcome-tip" data-prompt="What do you see in this image? (Please attach an image first)">
+                                <strong>👁️ Image Analysis</strong><br>Analyze a vision URL
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Chat Input Section -->
+                <div class="chat-input-container">
+                    <!-- Image URL / Attachment Preview -->
+                    <div class="attachment-preview-bar" id="attachment-bar">
+                        <img src="" alt="Thumbnail" class="attachment-preview-thumbnail" id="attachment-img">
+                        <div class="attachment-info">
+                            <span class="attachment-name">Vision Image Selected</span>
+                        </div>
+                        <button class="btn-remove-attachment" id="btn-clear-attachment" aria-label="Remove Image">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="chat-input-wrapper">
+                        <button class="btn-icon" id="btn-attach-image" title="Attach Image URL">
+                            <i data-lucide="image"></i>
+                        </button>
+                        <textarea class="chat-textarea" id="chat-input-textarea" placeholder="Type a message..." rows="1"></textarea>
+                        <div class="input-actions">
+                            <button class="btn-icon btn-send" id="btn-send-message" disabled aria-label="Send Message">
+                                <i data-lucide="arrow-up"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Image Generator Panel -->
+            <div class="panel" id="image-gen-panel">
+                <div class="image-gen-container">
+                    
+                    <!-- Left: Generation Input Options -->
+                    <div class="image-gen-input-block">
+                        <div class="image-gen-title-block">
+                            <h2>Qwen Image 2.0 Playground</h2>
+                            <p>Generate high-quality visuals and typography-heavy artwork directly via Puter.js.</p>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="image-prompt">Describe your image</label>
+                            <textarea class="text-input" id="image-prompt" rows="4" placeholder="E.g. A neon-lit cyberpunk street with a sign reading 'Puter AI' in bold typography, realistic, cinematic lighting..."></textarea>
+                        </div>
+                        
+                        <div class="image-gen-presets">
+                            <div class="image-gen-presets-title">Presets & Styles</div>
+                            <div class="preset-grid">
+                                <button class="preset-btn" data-suffix=", retro travel poster style with bold typography, vintage colors">
+                                    ✈️ Retro Poster
+                                </button>
+                                <button class="preset-btn" data-suffix=", 3D isometric render, neon details, highly detailed, blender render">
+                                    📦 3D Isometric
+                                </button>
+                                <button class="preset-btn" data-suffix=", cinematic lighting, cyberpunk aesthetic, photo realistic, 8k resolution">
+                                    🌃 Cyberpunk Photo
+                                </button>
+                                <button class="preset-btn" data-suffix=", watercolor painting style, soft edges, atmospheric brushstrokes">
+                                    🎨 Watercolor
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <button class="btn-generate" id="btn-generate-image">
+                            <i data-lucide="wand-2"></i> Generate Image
+                        </button>
+                    </div>
+                    
+                    <!-- Right: Output Frame & Gallery -->
+                    <div class="image-gen-output-block">
+                        <div class="image-output-card" id="image-output-card">
+                            <!-- Placeholder -->
+                            <div class="image-placeholder-content" id="img-placeholder">
+                                <div class="image-placeholder-icon">
+                                    <i data-lucide="sparkles" style="width: 2.5rem; height: 2.5rem;"></i>
+                                </div>
+                                <h3>Visual Output</h3>
+                                <p>Describe your image and click generate. Puter.js will render the image instantly.</p>
+                            </div>
+                            
+                            <!-- Loading indicator -->
+                            <div class="image-loading-overlay" id="img-loader">
+                                <div class="spinner"></div>
+                                <p>Generating with Qwen Image 2.0...</p>
+                            </div>
+                            
+                            <!-- Result Container -->
+                            <div class="generated-image-wrapper" id="img-result-wrapper" style="display: none;">
+                                <img src="" alt="AI Output" class="generated-image" id="img-result">
+                                <div class="image-action-overlay">
+                                    <button class="btn-secondary" id="btn-download-img">
+                                        <i data-lucide="download"></i> Download
+                                    </button>
+                                    <button class="btn-secondary" id="btn-fullscreen-img">
+                                        <i data-lucide="maximize-2"></i> Fullscreen
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Mini Gallery History -->
+                        <div class="gallery-section">
+                            <div class="gallery-title">Recent Creations</div>
+                            <div class="gallery-grid" id="gallery-grid-container">
+                                <!-- Dynamically added gallery items -->
+                            </div>
+                        </div>
+                    </div>
+                    
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <!-- Native Dialog: Attach Image -->
+    <dialog id="dialog-attach-image">
+        <div class="dialog-header">
+            <h3 class="dialog-title">Attach Public Image URL</h3>
+            <button class="dialog-close" id="btn-close-attach-dialog">&times;</button>
+        </div>
+        <div class="dialog-body">
+            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">
+                Puter.js multimodal models can analyze images hosted online. Provide an absolute image URL (e.g. JPG, PNG) to analyze it.
+            </p>
+            <div class="form-group">
+                <label for="input-image-url">Image URL</label>
+                <input type="url" class="text-input" id="input-image-url" placeholder="https://assets.puter.site/doge.jpeg" value="https://assets.puter.site/doge.jpeg">
+            </div>
+            <button class="btn-generate" id="btn-submit-image-url" style="font-size: 0.95rem; padding: 0.75rem 1.5rem;">
+                <i data-lucide="check"></i> Confirm Image
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Native Dialog: How it Works -->
+    <dialog id="dialog-how-it-works">
+        <div class="dialog-header">
+            <h3 class="dialog-title">Puter.js Architecture</h3>
+            <button class="dialog-close" id="btn-close-how-dialog">&times;</button>
+        </div>
+        <div class="dialog-body">
+            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                <strong>Puter.js</strong> uses the "User-Pays" model. Instead of developers bearing the costs of AI API calls, users handle their requests via Puter's client-side runtime environment.
+            </p>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                This sandbox uses:
+            </p>
+            <ul style="font-size: 0.85rem; color: var(--text-secondary); margin-left: 1.25rem; display: flex; flex-direction: column; gap: 0.35rem;">
+                <li><code>puter.ai.chat()</code> for text processing, code generation, reasoning, and image input analysis.</li>
+                <li><code>puter.ai.txt2img()</code> for visual generation using Qwen Image 2.0.</li>
+                <li>No backend API Keys, making it highly secure and zero-maintenance.</li>
+            </ul>
+            <button class="btn-secondary" id="btn-close-how-confirm" style="margin-top: 0.5rem; justify-content: center;">
+                Got it
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Script File -->
+    <script src="app.js"></script>
+</body>
+</html>
