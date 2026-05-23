@@ -15,6 +15,9 @@
     <!-- Lucide Icons for premium visual glyphs -->
     <script src="https://unpkg.com/lucide@latest"></script>
     
+    <!-- Puter.js CDN v2 (MANDATORY FOR GUEST OAUTH SIGN IN FLOW) -->
+    <script src="https://js.puter.com/v2/"></script>
+    
     <!-- Embedded Stylesheet -->
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap');
@@ -1175,8 +1178,13 @@
                 </div>
                 <div class="form-group">
                     <label for="puter-token">Puter Auth Token (Optional)</label>
-                    <input type="password" class="text-input" id="puter-token" placeholder="Paste Puter token...">
-                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block;">
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input type="password" class="text-input" id="puter-token" placeholder="Paste token or Login..." style="flex: 1;">
+                        <button class="btn-secondary" id="btn-login-puter" title="Login to Puter to get your token automatically" style="padding: 0 0.75rem;">
+                            <i data-lucide="log-in"></i>
+                        </button>
+                    </div>
+                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block; margin-top: 0.25rem;">
                         Leave blank to use the server's `.env` configuration.
                     </small>
                 </div>
@@ -1202,25 +1210,9 @@
             <div class="panel active" id="chat-panel">
                 <div class="chat-messages" id="chat-messages-container">
                     <div class="welcome-box">
-                        <div class="welcome-icon">
-                            <i data-lucide="sparkles"></i>
-                        </div>
+                        <div class="welcome-icon"><i data-lucide="sparkles"></i></div>
                         <h2>Welcome to Puter Sandbox</h2>
                         <p>Interact with advanced Qwen LLMs directly in your browser. Choose a model from the sidebar and start chatting!</p>
-                        <div class="welcome-tips">
-                            <div class="welcome-tip" data-prompt="Explain quantum computing in a simple, easy to understand way.">
-                                <strong>💡 Quantum Computing</strong><br>Explain in simple terms
-                            </div>
-                            <div class="welcome-tip" data-prompt="Write a JavaScript function to search a sorted list using binary search.">
-                                <strong>💻 Coding Assistant</strong><br>Write binary search in JS
-                            </div>
-                            <div class="welcome-tip" data-prompt="Explain relativity and quantum mechanics in one combined theory.">
-                                <strong>🧠 Complex Reasoning</strong><br>Relativity & Quantum Theory
-                            </div>
-                            <div class="welcome-tip" data-prompt="What do you see in this image? (Please attach an image first)">
-                                <strong>👁️ Image Analysis</strong><br>Analyze a vision URL
-                            </div>
-                        </div>
                     </div>
                 </div>
                 
@@ -1330,7 +1322,7 @@
                 </div>
             </div>
             
-        </main>
+        </aside>
     </div>
 
     <!-- Native Dialog: Attach Image -->
@@ -1437,6 +1429,7 @@
             modelListContainer: document.getElementById('model-list-container'),
             systemPromptInput: document.getElementById('system-prompt'),
             puterTokenInput: document.getElementById('puter-token'),
+            btnLoginPuter: document.getElementById('btn-login-puter'),
             btnClearChat: document.getElementById('btn-clear-chat'),
             btnExportChat: document.getElementById('btn-export-chat'),
             btnHowItWorks: document.getElementById('btn-how-it-works'),
@@ -1507,11 +1500,23 @@
                     if (parsed.puterToken) {
                         state.puterToken = parsed.puterToken;
                         elements.puterTokenInput.value = parsed.puterToken;
+                    } else {
+                        const nativeToken = localStorage.getItem('puter.auth.token');
+                        if (nativeToken) {
+                            state.puterToken = nativeToken;
+                            elements.puterTokenInput.value = nativeToken;
+                        }
                     }
                     if (parsed.chatHistory) state.chatHistory = parsed.chatHistory;
                     if (parsed.generatedImages) state.generatedImages = parsed.generatedImages;
                 } catch (e) {
                     console.error("Failed to parse saved state", e);
+                }
+            } else {
+                const nativeToken = localStorage.getItem('puter.auth.token');
+                if (nativeToken) {
+                    state.puterToken = nativeToken;
+                    elements.puterTokenInput.value = nativeToken;
                 }
             }
         }
@@ -1583,6 +1588,27 @@
             elements.puterTokenInput.addEventListener('input', (e) => {
                 state.puterToken = e.target.value.trim();
                 saveState();
+            });
+            
+            elements.btnLoginPuter.addEventListener('click', async () => {
+                try {
+                    if (!window.puter) {
+                        throw new Error("Puter.js script is not loaded yet. Check your connection.");
+                    }
+                    await window.puter.auth.signIn();
+                    const token = localStorage.getItem('puter.auth.token');
+                    if (token) {
+                        state.puterToken = token;
+                        elements.puterTokenInput.value = token;
+                        saveState();
+                        alert("Authenticated successfully! Your token has been filled in.");
+                    } else {
+                        alert("Successfully signed in, but your token was not found in browser storage.");
+                    }
+                } catch (err) {
+                    console.error("Authentication error:", err);
+                    alert("Authentication failed: " + (err.message || err));
+                }
             });
             
             elements.btnClearChat.addEventListener('click', () => {

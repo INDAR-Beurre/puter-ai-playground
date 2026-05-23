@@ -62,6 +62,7 @@ const elements = {
     modelListContainer: document.getElementById('model-list-container'),
     systemPromptInput: document.getElementById('system-prompt'),
     puterTokenInput: document.getElementById('puter-token'),
+    btnLoginPuter: document.getElementById('btn-login-puter'),
     btnClearChat: document.getElementById('btn-clear-chat'),
     btnExportChat: document.getElementById('btn-export-chat'),
     btnHowItWorks: document.getElementById('btn-how-it-works'),
@@ -137,6 +138,12 @@ function loadSavedState() {
             if (parsed.puterToken) {
                 state.puterToken = parsed.puterToken;
                 elements.puterTokenInput.value = parsed.puterToken;
+            } else {
+                const nativeToken = localStorage.getItem('puter.auth.token');
+                if (nativeToken) {
+                    state.puterToken = nativeToken;
+                    elements.puterTokenInput.value = nativeToken;
+                }
             }
             if (parsed.chatHistory) state.chatHistory = parsed.chatHistory;
             if (parsed.generatedImages) state.generatedImages = parsed.generatedImages;
@@ -226,6 +233,27 @@ function setupEventListeners() {
     elements.puterTokenInput.addEventListener('input', (e) => {
         state.puterToken = e.target.value.trim();
         saveState();
+    });
+    
+    elements.btnLoginPuter.addEventListener('click', async () => {
+        try {
+            if (!window.puter) {
+                throw new Error("Puter.js script is not loaded yet. Check your connection.");
+            }
+            await window.puter.auth.signIn();
+            const token = localStorage.getItem('puter.auth.token');
+            if (token) {
+                state.puterToken = token;
+                elements.puterTokenInput.value = token;
+                saveState();
+                alert("Authenticated successfully! Your token has been filled in.");
+            } else {
+                alert("Successfully signed in, but your token was not found in browser storage.");
+            }
+        } catch (err) {
+            console.error("Authentication error:", err);
+            alert("Authentication failed: " + (err.message || err));
+        }
     });
     
     elements.btnClearChat.addEventListener('click', () => {

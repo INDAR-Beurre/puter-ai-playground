@@ -74,8 +74,13 @@
                 </div>
                 <div class="form-group">
                     <label for="puter-token">Puter Auth Token (Optional)</label>
-                    <input type="password" class="text-input" id="puter-token" placeholder="Paste Puter token...">
-                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block;">
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input type="password" class="text-input" id="puter-token" placeholder="Paste token or Login..." style="flex: 1;">
+                        <button class="btn-secondary" id="btn-login-puter" title="Login to Puter to get your token automatically" style="padding: 0 0.75rem;">
+                            <i data-lucide="log-in"></i>
+                        </button>
+                    </div>
+                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block; margin-top: 0.25rem;">
                         Leave blank to use the server's `.env` configuration.
                     </small>
                 </div>
