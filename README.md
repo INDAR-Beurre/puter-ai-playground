@@ -45,11 +45,12 @@ This workspace provides both:
    ```bash
    npm install
    ```
-3. Set up your environment variables:
+3. Set up your environment variables and retrieve your Puter token automatically:
    ```bash
    cp .env.example .env
+   node get-token.js
    ```
-   *(Optional)*: Open `.env` and fill in `PUTER_AUTH_TOKEN` if you want the server to run with a default fallback key.
+   *Note: Running `node get-token.js` will open your default browser, request a standard Puter authentication confirmation, and save the active session token directly into your `.env` file. Once set, the local proxy server uses this token for all requests, completely bypassing cross-origin browser popup blocks.*
 
 ---
 

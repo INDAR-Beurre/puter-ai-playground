@@ -1184,8 +1184,10 @@
                             <i data-lucide="log-in"></i>
                         </button>
                     </div>
-                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.3; display: block; margin-top: 0.25rem;">
-                        Leave blank to use the server's `.env` configuration.
+                    <small style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.35; display: block; margin-top: 0.35rem;">
+                        To authenticate:<br>
+                        1. Run <code>node get-token.js</code> in your terminal.<br>
+                        2. Or go to <a href="https://puter.com" target="_blank" style="color: var(--accent-violet); text-decoration: underline;">puter.com</a>, open your browser developer console, and run <code>localStorage.getItem('puter.auth.token')</code>.
                     </small>
                 </div>
                 <button class="btn-secondary" id="btn-clear-chat" style="width: 100%; margin-bottom: 0.5rem;">

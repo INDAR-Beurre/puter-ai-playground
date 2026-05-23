@@ -188,6 +188,49 @@ app.post('/v1/chat/completions', async (req, res) => {
 
             res.write(`data: [DONE]\n\n`);
             return res.end();
+        } else if (model.includes('qwen3.7-max')) {
+            // Force stream internally for reasoning models requiring it
+            const chatOptions = {
+                model: model,
+                stream: true
+            };
+            if (temperature !== undefined) chatOptions.temperature = temperature;
+            if (max_tokens !== undefined) chatOptions.max_tokens = max_tokens;
+
+            const responseStream = await puter.ai.chat(mappedMsgs, chatOptions);
+            let fullText = "";
+            let fullReasoning = "";
+
+            for await (const chunk of responseStream) {
+                fullText += chunk?.text || "";
+                fullReasoning += chunk?.reasoning || "";
+            }
+
+            const responseBody = {
+                id: chatId,
+                object: "chat.completion",
+                created: createdTime,
+                model: model,
+                choices: [{
+                    index: 0,
+                    message: {
+                        role: "assistant",
+                        content: fullText
+                    },
+                    finish_reason: "stop"
+                }],
+                usage: {
+                    prompt_tokens: 0,
+                    completion_tokens: 0,
+                    total_tokens: 0
+                }
+            };
+
+            if (fullReasoning) {
+                responseBody.choices[0].message.reasoning_content = fullReasoning;
+            }
+
+            return res.json(responseBody);
         } else {
             // Non-streaming JSON completion
             const response = await puter.ai.chat(mappedMsgs, chatOptions);
@@ -256,8 +299,25 @@ app.post('/v1/images/generations', async (req, res) => {
         const image = await puter.ai.txt2img(prompt, { model });
         const src = image.src || image.toString();
 
+        if (src.startsWith('http://') || src.startsWith('https://')) {
+            if (response_format === 'url') {
+                return res.json({
+                    created: Math.floor(Date.now() / 1000),
+                    data: [{ url: src }]
+                });
+            } else {
+                const imgRes = await fetch(src);
+                const arrayBuffer = await imgRes.arrayBuffer();
+                const base64Data = Buffer.from(arrayBuffer).toString('base64');
+                return res.json({
+                    created: Math.floor(Date.now() / 1000),
+                    data: [{ b64_json: base64Data }]
+                });
+            }
+        }
+
         if (!src.startsWith('data:')) {
-            throw new Error("Invalid image response format returned from Puter.js (Base64 data URI expected)");
+            throw new Error("Invalid image response format returned from Puter.js (Base64 data URI or HTTP URL expected)");
         }
 
         const matches = src.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
